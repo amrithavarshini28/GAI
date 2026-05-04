@@ -5,7 +5,7 @@
  *
  * Tests cover:
  *   - renderOutput: fenced code blocks and plain text
- *   - renderError: .error class and ⚠️ prefix
+ *   - renderError: .error class and message output
  *   - escapeHtml: HTML special character escaping
  *   - applyTheme: dark class toggling on document.body
  *   - initTheme: reading localStorage and applying the correct theme
@@ -90,6 +90,35 @@ describe("renderOutput", () => {
     expect(paragraphs[0].textContent).toBe("First paragraph.");
     expect(paragraphs[1].textContent).toBe("Second paragraph.");
   });
+
+  it("renders markdown headings, ordered lists, bold text, and fenced code", () => {
+    const input = [
+      "📌 DEFINITION",
+      "TCP keeps data in **order**.",
+      "",
+      "1. **Handshake:** Connect.",
+      "",
+      "2. **Chunking:** Split data.",
+      "",
+      "```python",
+      "import socket",
+      "```",
+    ].join("\n");
+
+    renderOutput(input, container);
+
+    expect(container.querySelector("h3").textContent).toContain("DEFINITION");
+    expect(container.querySelectorAll("ol li")).toHaveLength(2);
+    expect(container.querySelector("strong").textContent).toBe("order");
+    expect(container.querySelector("pre code").textContent).toBe("import socket");
+  });
+
+  it("strips decorative model heading markers from rendered headings", () => {
+    renderOutput("🔹 PROBLEM UNDERSTANDING\nDetails here.", container);
+
+    expect(container.querySelector("h3").textContent).toBe("PROBLEM UNDERSTANDING");
+    expect(container.textContent).not.toContain("🔹");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -108,17 +137,17 @@ describe("renderError", () => {
     document.body.classList.remove("dark");
   });
 
-  // 8.3 — adds .error class and ⚠️ prefix
+  // 8.3 - adds .error class and renders the message
   it("adds the .error class to the container", () => {
     // Requirements: 6.6
     renderError("some error", container);
     expect(container.classList.contains("error")).toBe(true);
   });
 
-  it("includes the ⚠️ emoji in the rendered output", () => {
+  it("does not add decorative warning icons to the rendered output", () => {
     // Requirements: 6.6
     renderError("some error", container);
-    expect(container.textContent).toContain("⚠️");
+    expect(container.textContent).not.toContain("⚠️");
   });
 
   it("includes the error message text in the rendered output", () => {

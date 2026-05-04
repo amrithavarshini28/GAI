@@ -219,7 +219,7 @@ class TestErrorMapping:
 
     # /generate — ConnectionError → 503
     def test_generate_connection_error_returns_503(self, client):
-        with patch("app.ai_engine.generate_code", side_effect=ConnectionError("Ollama unreachable")):
+        with patch("app.ai_engine.generate_code", side_effect=ConnectionError("OpenRouter unreachable")):
             resp = client.post(
                 "/generate", json={"problem": "Write hello world", "language": "python"}
             )
@@ -229,7 +229,7 @@ class TestErrorMapping:
 
     # /generate — RuntimeError → 502
     def test_generate_runtime_error_returns_502(self, client):
-        with patch("app.ai_engine.generate_code", side_effect=RuntimeError("Ollama error response")):
+        with patch("app.ai_engine.generate_code", side_effect=RuntimeError("OpenRouter error response")):
             resp = client.post(
                 "/generate", json={"problem": "Write hello world", "language": "python"}
             )
@@ -239,7 +239,7 @@ class TestErrorMapping:
 
     # /explain — ConnectionError → 503
     def test_explain_connection_error_returns_503(self, client):
-        with patch("app.ai_engine.explain_code", side_effect=ConnectionError("Ollama unreachable")):
+        with patch("app.ai_engine.explain_code", side_effect=ConnectionError("OpenRouter unreachable")):
             resp = client.post(
                 "/explain", json={"code": "x = 1", "language": "python"}
             )
@@ -249,7 +249,7 @@ class TestErrorMapping:
 
     # /explain — RuntimeError → 502
     def test_explain_runtime_error_returns_502(self, client):
-        with patch("app.ai_engine.explain_code", side_effect=RuntimeError("Ollama error response")):
+        with patch("app.ai_engine.explain_code", side_effect=RuntimeError("OpenRouter error response")):
             resp = client.post(
                 "/explain", json={"code": "x = 1", "language": "python"}
             )
