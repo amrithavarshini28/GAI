@@ -1,48 +1,35 @@
 """
 ai_engine.py
-Primary: Google Gemini API (free, handles all structured output)
-Fallback: Rule-based engine (instant, works offline)
-Last resort: tinyllama (local, basic)
+Primary: OpenRouter API
+Fallback: Rule-based engine for common beginner prompts
 """
 import re
 import os
 import requests
+from pathlib import Path
+from dotenv import load_dotenv
 
-OLLAMA_BASE_URL     = "http://localhost:11434"
-OLLAMA_API_GENERATE = f"{OLLAMA_BASE_URL}/api/generate"
-DEFAULT_MODEL       = "tinyllama"
+load_dotenv(Path(__file__).with_name(".env"))
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_MODEL = os.environ.get("OPENROUTER_MODEL", "qwen/qwen3.6-plus")
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+OPENROUTER_SITE_URL = os.environ.get("OPENROUTER_SITE_URL", "http://127.0.0.1:5000")
+OPENROUTER_APP_NAME = os.environ.get("OPENROUTER_APP_NAME", "Ruby")
+OPENROUTER_TIMEOUT_SECONDS = int(os.environ.get("OPENROUTER_TIMEOUT_SECONDS", "45"))
+OPENROUTER_GENERATE_MAX_TOKENS = int(os.environ.get("OPENROUTER_GENERATE_MAX_TOKENS", "1800"))
+OPENROUTER_EXPLAIN_MAX_TOKENS = int(os.environ.get("OPENROUTER_EXPLAIN_MAX_TOKENS", "1800"))
+OPENROUTER_CONCEPT_MAX_TOKENS = int(os.environ.get("OPENROUTER_CONCEPT_MAX_TOKENS", "1400"))
 SUPPORTED_LANGUAGES = {"html", "css", "java", "python", "javascript", "sql"}
 
-# ---------------------------------------------------------------------------
-# Gemini API configuration
-# Get your FREE key at: https://aistudio.google.com/app/apikey
-# Set it here directly OR as environment variable GEMINI_API_KEY
-# ---------------------------------------------------------------------------
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "AIzaSyDLIBH81SBGbJsQf3WBFQEsLOdq8fjmShI")
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-
-def _call_gemini(prompt: str, max_tokens: int = 4096) -> str | None:
-    """Call Gemini API. Returns None if unavailable or key not set."""
-    if not GEMINI_API_KEY:
-        return None
-    try:
-        resp = requests.post(
-            f"{GEMINI_URL}?key={GEMINI_API_KEY}",
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "maxOutputTokens": max_tokens,
-                    "temperature": 0.2,
-                }
-            },
-            timeout=60
-        )
-        if resp.ok:
-            data = resp.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        return None
-    except Exception:
-        return None
+LANGUAGE_HINTS = {
+    "html": "Return semantic HTML only, with accessible structure.",
+    "css": "Return CSS only, using readable selectors and responsive rules.",
+    "javascript": "Return modern JavaScript only, with clear variable names.",
+    "python": "Return Python 3 code only, with beginner-friendly comments.",
+    "java": "Return Java code only, including a complete class when needed.",
+    "sql": "Return SQL only, with clear table and column names.",
+}
 
 LANG_SIGNATURES = {
     "python":     ["def ", "import ", "print(", "elif ", "self."],
@@ -81,7 +68,11 @@ def _python(p):
         return f"for i in range({n}, 0, -1):\n    print(i)"
 
     # Arithmetic with switch/match
-    if ("arithmetic" in p or "operation" in p) and ("switch" in p or "match" in p or "calculator" in p):
+    if (
+        "calculator" in p
+        or ("arithmetic" in p or "operation" in p)
+        and ("switch" in p or "match" in p)
+    ):
         return (
             "a = float(input('Enter first number: '))\n"
             "b = float(input('Enter second number: '))\n"
@@ -345,7 +336,11 @@ def _java(p):
         "    }\n}"
     )
 
-    if ("arithmetic" in p or "operation" in p) and ("switch" in p or "calculator" in p):
+    if (
+        "calculator" in p
+        or ("arithmetic" in p or "operation" in p)
+        and "switch" in p
+    ):
         return (
             "import java.util.Scanner;\n\npublic class Main {\n"
             "    public static void main(String[] args) {\n"
@@ -458,7 +453,11 @@ def _java(p):
 # JAVASCRIPT TEMPLATES
 # ---------------------------------------------------------------------------
 def _javascript(p):
-    if ("arithmetic" in p or "operation" in p) and ("switch" in p or "calculator" in p):
+    if (
+        "calculator" in p
+        or ("arithmetic" in p or "operation" in p)
+        and "switch" in p
+    ):
         return (
             "const a = parseFloat(prompt('Enter first number:'));\n"
             "const op = prompt('Enter operator (+,-,*,/):')\n"
@@ -836,29 +835,85 @@ def _rule_based_generate(problem: str, language: str):
 
 
 # ---------------------------------------------------------------------------
-# Ollama caller (tinyllama fallback)
+# Prompt builders and OpenRouter caller
 # ---------------------------------------------------------------------------
-def _call_ollama(prompt: str, model: str = DEFAULT_MODEL, max_tokens: int = 400) -> str:
-    payload = {
-        "model":   model,
-        "prompt":  prompt,
-        "stream":  False,
-        "options": {"num_predict": max_tokens, "temperature": 0.1},
-    }
-    try:
-        response = requests.post(OLLAMA_API_GENERATE, json=payload, timeout=120)
-    except requests.exceptions.ConnectionError as exc:
+def _build_generate_prompt(problem: str, language: str) -> str:
+    hint = LANGUAGE_HINTS.get(language, "Return clear, working code.")
+    return f"""You are an expert programming tutor. The user selected language: {language.upper()}.
+
+USER PROBLEM: {problem}
+
+Language guidance: {hint}
+
+Follow this EXACT structure:
+
+🔹 PROBLEM UNDERSTANDING
+What is the user asking? Identify: Inputs, Outputs, Constraints.
+
+🔹 LOGIC BUILDING
+Step-by-step algorithm. Simple pseudocode.
+
+🔹 SOLUTION CODE ({language.upper()})
+Write complete, working {language} code. Add short inline comments on key lines.
+
+🔹 CODE EXPLANATION
+Explain each important line: what it does, why it is used, how it works.
+
+🔹 CONTROL STRUCTURES USED
+Identify if/else, loops used and why.
+
+🔹 DATA HANDLING
+Variables, data types, arrays/lists/objects used.
+
+🔹 ERROR HANDLING
+Possible invalid inputs and how the code handles them.
+
+Keep explanations beginner-friendly. Focus on WHY, not just WHAT."""
+
+
+def _call_openrouter(prompt: str, model: str = DEFAULT_MODEL, max_tokens: int = 1200) -> str:
+    if not OPENROUTER_API_KEY:
         raise ConnectionError(
-            "Cannot reach Ollama at http://localhost:11434. "
-            "Make sure Ollama is running ('ollama serve')."
-        ) from exc
+            "OPENROUTER_API_KEY is not configured. Add it to backend/.env or your environment."
+        )
+
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": OPENROUTER_SITE_URL,
+        "X-Title": OPENROUTER_APP_NAME,
+    }
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+        "temperature": 0.2,
+    }
+
+    try:
+        response = requests.post(
+            OPENROUTER_URL,
+            headers=headers,
+            json=payload,
+            timeout=OPENROUTER_TIMEOUT_SECONDS,
+        )
+    except requests.exceptions.ConnectionError as exc:
+        raise ConnectionError("Cannot reach OpenRouter. Check your internet connection.") from exc
     except requests.exceptions.Timeout as exc:
-        raise TimeoutError("Ollama did not respond within 120 seconds.") from exc
+        raise TimeoutError(
+            f"OpenRouter did not respond within {OPENROUTER_TIMEOUT_SECONDS} seconds."
+        ) from exc
+
     if not response.ok:
         raise RuntimeError(
-            f"Ollama returned HTTP {response.status_code}: {response.text[:300]}"
+            f"OpenRouter returned HTTP {response.status_code}: {response.text[:300]}"
         )
-    return response.json().get("response", "").strip()
+
+    data = response.json()
+    try:
+        return data["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError("OpenRouter returned an unexpected response format.") from exc
 
 
 def _clean_code(raw: str) -> str:
@@ -891,60 +946,25 @@ def _build_explain_prompt(code: str, language: str) -> str:
 def generate_code(problem: str, language: str, model: str = DEFAULT_MODEL) -> str:
     """
     Generate code with structured teaching output.
-    Priority: Gemini → Rule-based → tinyllama
+    Priority: Rule-based template → OpenRouter
     """
-    gemini_prompt = f"""You are an expert programming tutor. The user selected language: {language.upper()}.
-
-USER PROBLEM: {problem}
-
-Follow this EXACT structure:
-
-🔹 PROBLEM UNDERSTANDING
-What is the user asking? Identify: Inputs, Outputs, Constraints.
-
-🔹 LOGIC BUILDING
-Step-by-step algorithm. Simple pseudocode.
-
-🔹 SOLUTION CODE ({language.upper()})
-Write complete, working {language} code. Add short inline comments on key lines.
-
-🔹 CODE EXPLANATION
-Explain each important line: what it does, why it is used, how it works.
-
-🔹 CONTROL STRUCTURES USED
-Identify if/else, loops used and why.
-
-🔹 DATA HANDLING
-Variables, data types, arrays/lists/objects used.
-
-🔹 ERROR HANDLING
-Possible invalid inputs and how the code handles them.
-
-Keep explanations beginner-friendly. Focus on WHY, not just WHAT."""
-
-    result = _call_gemini(gemini_prompt, max_tokens=3000)
-    if result:
-        return result
-
-    # Rule-based fallback
     rule_result = _rule_based_generate(problem.strip(), language.strip().lower())
     if rule_result:
         return rule_result
 
-    # tinyllama last resort
-    raw = _call_ollama(f"Write {language} code for: {problem}", model, max_tokens=400)
-    return _clean_code(raw)
+    prompt = _build_generate_prompt(problem, language)
+    return _call_openrouter(prompt, model, max_tokens=OPENROUTER_GENERATE_MAX_TOKENS)
 
 
 def explain_code(code: str, language: str, model: str = DEFAULT_MODEL) -> str:
     """
     Explain code line by line with deep concept teaching.
-    Priority: Gemini → tinyllama
+    Uses OpenRouter.
     """
     detected = detect_language(code)
     lang = detected if detected != "unknown" else language
 
-    gemini_prompt = f"""You are an expert programming tutor explaining {lang.upper()} code to a beginner.
+    prompt = f"""You are an expert programming tutor explaining {lang.upper()} code to a beginner.
 
 CODE TO EXPLAIN:
 {code}
@@ -980,13 +1000,7 @@ One sentence: what does this code achieve?
 
 Use simple student-friendly language. Explain WHY, not just WHAT."""
 
-    result = _call_gemini(gemini_prompt, max_tokens=3000)
-    if result:
-        return result
-
-    # tinyllama fallback
-    prompt = _build_explain_prompt(code.strip(), lang)
-    return _call_ollama(prompt, model, max_tokens=600)
+    return _call_openrouter(prompt, model, max_tokens=OPENROUTER_EXPLAIN_MAX_TOKENS)
 
 
 # ---------------------------------------------------------------------------
@@ -1039,16 +1053,16 @@ def _build_concept_prompt(topic: str, language: str) -> str:
 def explain_concept(topic: str, language: str, model: str = DEFAULT_MODEL) -> str:
     """
     Explain a programming concept deeply.
-    Priority: Rule-based (instant) → Gemini → tinyllama
+    Priority: Rule-based (instant) → OpenRouter
     """
     # 1. Rule-based lookup (instant, no API needed)
     result = _find_concept(topic, language)
     if result:
         return result
 
-    # 2. Gemini for unknown/complex concepts
+    # 2. OpenRouter for unknown/complex concepts
     lang_note = f" in {language}" if language not in ("general", "") else ""
-    gemini_prompt = f"""You are an expert programming tutor. Explain the concept: "{topic}"{lang_note}
+    prompt = f"""You are an expert programming tutor. Explain the concept: "{topic}"{lang_note}
 
 Follow this EXACT structure:
 
@@ -1081,10 +1095,4 @@ One sentence conclusion.
 
 Use simple beginner-friendly language."""
 
-    result = _call_gemini(gemini_prompt, max_tokens=2000)
-    if result:
-        return result
-
-    # 3. tinyllama last resort
-    prompt = _build_concept_prompt(topic, language)
-    return _call_ollama(prompt, model, max_tokens=500)
+    return _call_openrouter(prompt, model, max_tokens=OPENROUTER_CONCEPT_MAX_TOKENS)

@@ -11,7 +11,12 @@ Covers:
 
 import pytest
 
-from ai_engine import _build_generate_prompt, _build_explain_prompt, LANGUAGE_HINTS
+from ai_engine import (
+    _build_generate_prompt,
+    _build_explain_prompt,
+    _rule_based_generate,
+    LANGUAGE_HINTS,
+)
 
 SUPPORTED_LANGUAGES = ["html", "css", "java", "python", "javascript", "sql"]
 
@@ -130,3 +135,10 @@ class TestBuildExplainPromptContents:
         assert language in prompt, (
             f"Language name '{language}' missing from prompt"
         )
+
+
+class TestRuleBasedGenerate:
+    def test_python_calculator_prompt_matches_without_arithmetic_word(self):
+        output = _rule_based_generate("simple calculator using switch case", "python")
+        assert output is not None
+        assert "match op" in output

@@ -4,7 +4,7 @@ test_integration.py
 Integration tests for the Flask endpoints in app.py.
 
 These tests use the `client` fixture from conftest.py and mock `ai_engine`
-functions with `unittest.mock.patch` so no live Ollama instance is required.
+functions with `unittest.mock.patch` so no live OpenRouter request is required.
 """
 
 import json
@@ -67,12 +67,12 @@ def test_explain_valid_payload_returns_200(client):
 
 def test_generate_connection_error_returns_503(client):
     """
-    Mock ai_engine.generate_code to raise ConnectionError("Ollama unreachable").
+    Mock ai_engine.generate_code to raise ConnectionError("OpenRouter unreachable").
     Assert HTTP 503 with an `error` field in the response body.
 
     Validates: Requirements 7.3
     """
-    with patch("ai_engine.generate_code", side_effect=ConnectionError("Ollama unreachable")):
+    with patch("ai_engine.generate_code", side_effect=ConnectionError("OpenRouter unreachable")):
         response = client.post(
             "/generate",
             data=json.dumps({"problem": "test", "language": "python"}),

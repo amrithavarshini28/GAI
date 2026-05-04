@@ -1,6 +1,6 @@
 /**
- * script.js — AI Code Assistant
- * Generate and Explain tabs each have their own independent output area.
+ * script.js - Ruby
+ * Generate, Explain, and Concept tabs each have their own output area.
  */
 
 const API_BASE = "http://127.0.0.1:5000";
@@ -13,114 +13,154 @@ const EXTENSIONS = {
 // Track language per tab independently
 var generateLanguageCurrent = "python";
 var explainLanguageCurrent  = "python";
+var conceptLanguageCurrent  = "python";
 
 // ---------------------------------------------------------------------------
 // Rendering helpers
 // ---------------------------------------------------------------------------
 
 function renderCode(text, container) {
-  container.classList.remove("error");
-  container.innerHTML = "";
+  renderMarkdown(text, container, generateLanguageCurrent);
+}
 
-  // Try to extract a fenced code block first
-  var fenceMatch = text.match(/```[\w]*\n?([\s\S]*?)```/);
-  var codeText   = fenceMatch ? fenceMatch[1].trim() : text.trim();
-
-  var pre    = document.createElement("pre");
-  var codeEl = document.createElement("code");
-  codeEl.className   = "language-" + generateLanguageCurrent;
-  codeEl.textContent = codeText;
-  pre.appendChild(codeEl);
-  container.appendChild(pre);
-
-  if (window.hljs) {
-    window.hljs.highlightElement(codeEl);
+function renderOutput(text, container) {
+  var fenceMatch = text.trim().match(/^```[\w]*\n?([\s\S]*?)```$/);
+  if (fenceMatch) {
+    container.classList.remove("error");
+    container.innerHTML = "";
+    var pre = document.createElement("pre");
+    var codeEl = document.createElement("code");
+    codeEl.className = "language-" + generateLanguageCurrent;
+    codeEl.textContent = fenceMatch[1];
+    pre.appendChild(codeEl);
+    container.appendChild(pre);
+    if (window.hljs) window.hljs.highlightElement(codeEl);
+    return;
   }
+
+  renderMarkdown(text, container, generateLanguageCurrent);
 }
 
 function renderExplanation(text, container) {
+  renderMarkdown(text, container, explainLanguageCurrent);
+}
+
+function renderMarkdown(text, container, fallbackLanguage) {
   container.classList.remove("error");
   container.innerHTML = "";
 
-  var lines = text.split("\n");
+  var lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  var paragraph = [];
+  var list = null;
+  var inCode = false;
+  var codeLang = "";
+  var codeLines = [];
+
+  function flushParagraph() {
+    if (!paragraph.length) return;
+    var p = document.createElement("p");
+    p.innerHTML = inlineMarkdown(paragraph.join(" "));
+    container.appendChild(p);
+    paragraph = [];
+  }
+
+  function flushList() {
+    if (list) {
+      container.appendChild(list);
+      list = null;
+    }
+  }
+
+  function appendCodeBlock() {
+    var pre = document.createElement("pre");
+    var codeEl = document.createElement("code");
+    codeEl.className = "language-" + (codeLang || fallbackLanguage || "");
+    codeEl.textContent = codeLines.join("\n").replace(/\n$/, "");
+    pre.appendChild(codeEl);
+    container.appendChild(pre);
+    if (window.hljs) window.hljs.highlightElement(codeEl);
+  }
+
   lines.forEach(function (line) {
     var trimmed = line.trim();
-    if (!trimmed) return;
+    var fence = trimmed.match(/^```(\w+)?\s*$/);
 
-    var row = document.createElement("div");
-    row.style.cssText = "display:flex; gap:0.6rem; padding:0.35rem 0; border-bottom:1px solid var(--output-border); font-size:0.9rem;";
-
-    // Check if it matches "Line N → explanation"
-    var match = trimmed.match(/^Line\s+(\d+)\s*[→\-:]\s*(.+)$/i);
-    if (match) {
-      var badge = document.createElement("span");
-      badge.textContent = "Line " + match[1];
-      badge.style.cssText = "flex-shrink:0; font-weight:700; color:var(--color-border-focus); min-width:52px;";
-
-      var arrow = document.createElement("span");
-      arrow.textContent = "→";
-      arrow.style.cssText = "flex-shrink:0; color:var(--color-text-muted);";
-
-      var desc = document.createElement("span");
-      desc.textContent = match[2];
-
-      row.appendChild(badge);
-      row.appendChild(arrow);
-      row.appendChild(desc);
-    } else {
-      row.textContent = trimmed;
+    if (fence) {
+      if (inCode) {
+        appendCodeBlock();
+        inCode = false;
+        codeLang = "";
+        codeLines = [];
+      } else {
+        flushParagraph();
+        flushList();
+        inCode = true;
+        codeLang = fence[1] || fallbackLanguage || "";
+        codeLines = [];
+      }
+      return;
     }
 
-    container.appendChild(row);
+    if (inCode) {
+      codeLines.push(line);
+      return;
+    }
+
+    if (!trimmed) {
+      flushParagraph();
+      return;
+    }
+
+    var heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    var emojiHeading = trimmed.match(/^([📌📝⚙️✅💡📤🌍⚠️🔹]+)\s*(.+)$/u);
+    var plainHeading = trimmed.match(/^([A-Z][A-Z\s-]{2,}):?$/);
+    if (heading || emojiHeading || plainHeading) {
+      flushParagraph();
+      flushList();
+      var h = document.createElement(heading && heading[1].length === 1 ? "h2" : "h3");
+      h.innerHTML = inlineMarkdown(heading ? heading[2] : emojiHeading ? emojiHeading[2] : trimmed);
+      container.appendChild(h);
+      return;
+    }
+
+    var ordered = trimmed.match(/^(\d+)\.\s+(.+)$/);
+    var unordered = trimmed.match(/^[-*]\s+(.+)$/);
+    if (ordered || unordered) {
+      flushParagraph();
+      var tag = ordered ? "ol" : "ul";
+      if (!list || list.tagName.toLowerCase() !== tag) {
+        flushList();
+        list = document.createElement(tag);
+      }
+      var li = document.createElement("li");
+      li.innerHTML = inlineMarkdown(ordered ? ordered[2] : unordered[1]);
+      list.appendChild(li);
+      return;
+    }
+
+    flushList();
+    paragraph.push(trimmed);
   });
+
+  if (inCode) appendCodeBlock();
+  flushParagraph();
+  flushList();
 }
 
 function renderError(message, container) {
   container.classList.add("error");
-  container.innerHTML = "<p>⚠️ " + escapeHtml(message) + "</p>";
+  container.innerHTML = "<p>" + escapeHtml(message) + "</p>";
 }
 
 function renderConcept(text, container) {
-  container.classList.remove("error");
-  container.innerHTML = "";
+  renderMarkdown(text, container, conceptLanguageCurrent || "python");
+}
 
-  var lines = text.split("\n");
-  lines.forEach(function (line) {
-    var trimmed = line.trim();
-    if (!trimmed) {
-      // blank line = small spacer
-      var spacer = document.createElement("div");
-      spacer.style.height = "0.4rem";
-      container.appendChild(spacer);
-      return;
-    }
-
-    // Section headers: lines starting with 📌 📝 ⚙️ ✅ 💡
-    if (/^[📌📝⚙✅💡]/.test(trimmed)) {
-      var h = document.createElement("h3");
-      h.textContent = trimmed;
-      h.style.cssText = "margin:1rem 0 0.3rem; font-size:0.95rem; font-weight:700; color:var(--color-border-focus);";
-      container.appendChild(h);
-    }
-    // Code lines (indented or look like code)
-    else if (/^(for |while |if |def |class |SELECT |INSERT |UPDATE |DELETE |CREATE |<|\.|\{)/.test(trimmed) || line.startsWith("    ") || line.startsWith("\t")) {
-      var pre = document.createElement("pre");
-      var code = document.createElement("code");
-      code.textContent = trimmed;
-      code.style.cssText = "font-family:var(--font-mono); font-size:0.85rem;";
-      pre.appendChild(code);
-      pre.style.cssText = "background:var(--bg-output); padding:0.5rem 0.75rem; border-radius:6px; margin:0.2rem 0; overflow-x:auto;";
-      container.appendChild(pre);
-      if (window.hljs) window.hljs.highlightElement(code);
-    }
-    // Normal text
-    else {
-      var p = document.createElement("p");
-      p.textContent = trimmed;
-      p.style.marginBottom = "0.2rem";
-      container.appendChild(p);
-    }
-  });
+function inlineMarkdown(str) {
+  return escapeHtml(str)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
 }
 
 function escapeHtml(str) {
@@ -154,6 +194,10 @@ function initTheme() {
   } catch (e) {}
 }
 
+function setCurrentLanguage(language) {
+  generateLanguageCurrent = language;
+}
+
 // ---------------------------------------------------------------------------
 // API
 // ---------------------------------------------------------------------------
@@ -178,7 +222,7 @@ function callApi(endpoint, body) {
 function copyText(text, btn) {
   var orig = btn.innerHTML;
   function done() {
-    btn.innerHTML = "✅ Copied!";
+    btn.innerHTML = "Copied";
     setTimeout(function () { btn.innerHTML = orig; }, 2000);
   }
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -239,6 +283,10 @@ function initApp() {
 
   var darkToggle = document.getElementById("darkModeToggle");
 
+  if (!tabGenerate || !tabExplain || !tabConcept || !panelGenerate || !panelExplain || !panelConcept) {
+    return;
+  }
+
   // ---- Tabs ----
   function activateTab(tab) {
     var isGen     = tab === "generate";
@@ -275,23 +323,23 @@ function initApp() {
 
     // Rule 1: Input validation
     if (!problem) {
-      generateProblemError.textContent = "⚠️ Please enter a problem statement before generating.";
+      generateProblemError.textContent = "Please enter a problem statement before generating.";
       generateProblem.focus();
       return;
     }
     if (problem.length < 5) {
-      generateProblemError.textContent = "⚠️ Problem statement is too short. Please describe what you need.";
+      generateProblemError.textContent = "Problem statement is too short. Please describe what you need.";
       generateProblem.focus();
       return;
     }
     if (!language) {
-      generateProblemError.textContent = "⚠️ Please select a programming language.";
+      generateProblemError.textContent = "Please select a programming language.";
       return;
     }
 
     generateLanguageCurrent = language;
     setLoading(generateBtn, true);
-    generateOutputBody.innerHTML = "<p class='output-placeholder'>⏳ Generating " + language + " code…</p>";
+    generateOutputBody.innerHTML = "<p class='output-placeholder'>Generating " + language + " code...</p>";
 
     callApi("/generate", { problem: problem, language: language })
       .then(function (output) {
@@ -313,23 +361,23 @@ function initApp() {
 
     // Rule 1: Input validation
     if (!code) {
-      explainCodeError.textContent = "⚠️ Please paste your code before explaining.";
+      explainCodeError.textContent = "Please paste your code before explaining.";
       explainCodeArea.focus();
       return;
     }
     if (code.length < 3) {
-      explainCodeError.textContent = "⚠️ Code is too short to explain. Please paste a valid snippet.";
+      explainCodeError.textContent = "Code is too short to explain. Please paste a valid snippet.";
       explainCodeArea.focus();
       return;
     }
     if (!language) {
-      explainCodeError.textContent = "⚠️ Please select the programming language.";
+      explainCodeError.textContent = "Please select the programming language.";
       return;
     }
 
     explainLanguageCurrent = language;
     setLoading(explainBtn, true);
-    explainOutputBody.innerHTML = "<p class='output-placeholder'>⏳ Analysing and explaining your code…</p>";
+    explainOutputBody.innerHTML = "<p class='output-placeholder'>Analysing and explaining your code...</p>";
 
     callApi("/explain", { code: code, language: language })
       .then(function (output) {
@@ -379,18 +427,19 @@ function initApp() {
     var language = conceptLanguage.value;
 
     if (!topic) {
-      conceptTopicError.textContent = "⚠️ Please enter a concept or topic.";
+      conceptTopicError.textContent = "Please enter a concept or topic.";
       conceptTopic.focus();
       return;
     }
     if (topic.length < 2) {
-      conceptTopicError.textContent = "⚠️ Topic is too short.";
+      conceptTopicError.textContent = "Topic is too short.";
       conceptTopic.focus();
       return;
     }
 
+    conceptLanguageCurrent = language === "general" ? "python" : language;
     setLoading(conceptBtn, true);
-    conceptOutputBody.innerHTML = "<p class='output-placeholder'>⏳ Explaining concept…</p>";
+    conceptOutputBody.innerHTML = "<p class='output-placeholder'>Explaining concept...</p>";
 
     callApi("/concept", { topic: topic, language: language })
       .then(function (output) {
@@ -423,7 +472,8 @@ function initApp() {
   document.addEventListener("keydown", function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       if (!panelGenerate.classList.contains("hidden")) generateBtn.click();
-      else explainBtn.click();
+      else if (!panelExplain.classList.contains("hidden")) explainBtn.click();
+      else conceptBtn.click();
     }
   });
 
@@ -435,3 +485,13 @@ if (document.readyState === "loading") {
 } else {
   initApp();
 }
+
+export {
+  EXTENSIONS,
+  applyTheme,
+  escapeHtml,
+  initTheme,
+  renderError,
+  renderOutput,
+  setCurrentLanguage,
+};

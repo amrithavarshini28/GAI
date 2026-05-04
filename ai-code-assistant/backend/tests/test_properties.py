@@ -19,7 +19,7 @@ Covers:
   5.5  Property 5 — supported language values are accepted and normalised
        Validates: Requirements 4.5, 8.1, 8.2
 
-  5.6  Property 6 — Ollama response field is extracted correctly
+  5.6  Property 6 — OpenRouter message content is extracted correctly
        Validates: Requirements 7.2
 """
 
@@ -32,7 +32,7 @@ from hypothesis import strategies as st
 from ai_engine import (
     _build_generate_prompt,
     _build_explain_prompt,
-    _call_ollama,
+    _call_openrouter,
 )
 from app import _validate_language, SUPPORTED_LANGUAGES
 
@@ -298,28 +298,32 @@ def test_property_5_supported_language_accepted_and_normalised(variant):
 
 
 # ---------------------------------------------------------------------------
-# 5.6  Property 6 — Ollama response field is extracted correctly
+# 5.6  Property 6 — OpenRouter message content is extracted correctly
 # Validates: Requirements 7.2
 # ---------------------------------------------------------------------------
 
 @given(st.text(min_size=1))
-def test_property_6_ollama_response_field_extracted(generated_string):
+def test_property_6_openrouter_message_content_extracted(generated_string):
     """
-    **Property 6: Ollama response field is extracted correctly**
+    **Property 6: OpenRouter message content is extracted correctly**
 
-    For any non-empty string returned in the `response` field of the Ollama
-    JSON payload, _call_ollama must return that exact string stripped of
+    For any non-empty string returned in the assistant message content field of
+    the OpenRouter JSON payload, _call_openrouter must return that exact string stripped of
     leading/trailing whitespace.
 
     **Validates: Requirements 7.2**
     """
     mock_response = MagicMock()
     mock_response.ok = True
-    mock_response.json.return_value = {"response": generated_string, "done": True}
+    mock_response.json.return_value = {
+        "choices": [{"message": {"content": generated_string}}],
+    }
     mock_response.status_code = 200
 
-    with patch("ai_engine.requests.post", return_value=mock_response):
-        result = _call_ollama("any prompt")
+    with patch("ai_engine.OPENROUTER_API_KEY", "test-key"), patch(
+        "ai_engine.requests.post", return_value=mock_response
+    ):
+        result = _call_openrouter("any prompt")
 
     assert result == generated_string.strip(), (
         f"Expected {generated_string.strip()!r}, got {result!r}"

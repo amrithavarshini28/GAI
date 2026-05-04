@@ -1,21 +1,34 @@
-# AI Code Assistant
+# Ruby
 
-A responsive web application that lets you **generate code** from a problem description and **explain existing code** using a locally-running AI model (Ollama). No API keys, no cloud costs.
+Ruby is a local web tool for generating code, explaining snippets, and learning programming concepts with an OpenRouter-backed AI model.
+
+The frontend is a static landing page plus an embedded workspace. The backend is a Flask API that talks to OpenRouter.
 
 ---
 
-## Features
+## What Ruby Does
 
-| Feature | Details |
+| Mode | Purpose |
 |---|---|
-| Generate Code | Describe a problem → get commented, readable code |
-| Explain Code | Paste a snippet → get a beginner-friendly explanation |
-| Languages | HTML, CSS, JavaScript, Python, Java, SQL |
-| Dark Mode | Toggle + persisted in `localStorage` |
-| Copy | One-click copy of the output |
-| Download | Save output as a file with the correct extension |
-| Syntax Highlighting | Powered by highlight.js |
-| Loading Spinner | Visual feedback while the AI is thinking |
+| Generate Code | Turn a problem statement into structured code, logic, and explanation |
+| Explain Code | Paste code and get a beginner-friendly Markdown explanation |
+| Concept Tutor | Ask about programming or computer-science topics |
+| Docs | Built-in landing-page documentation explaining setup and usage |
+
+Ruby supports Python, JavaScript, Java, HTML, CSS, and SQL.
+
+---
+
+## UI
+
+Ruby now ships with:
+
+- A branded landing page
+- Ruby logo and tool name
+- Neo liquid-glass visual theme
+- Light/dark theme toggle
+- Built-in docs section
+- Markdown output rendering for headings, bold text, lists, inline code, and fenced code blocks
 
 ---
 
@@ -23,94 +36,90 @@ A responsive web application that lets you **generate code** from a problem desc
 
 | Requirement | Version |
 |---|---|
-| Windows 11 | Any recent build |
 | Python | 3.14.4 |
-| Ollama | Latest (https://ollama.com) |
+| OpenRouter API key | Create one at https://openrouter.ai/keys |
 
 ---
 
-## Installation
+## Configure OpenRouter
 
-### 1. Install Ollama
+Create `backend/.env` from the example:
 
-Download and install Ollama from [https://ollama.com/download](https://ollama.com/download).
-
-After installation, pull a model. `llama3` is a good default:
-
-```cmd
-ollama pull llama3
+```sh
+cp backend/.env.example backend/.env
 ```
 
-You can also use `codellama`, `mistral`, `phi3`, or any other model you prefer.
-If you use a different model, update `DEFAULT_MODEL` in `backend/ai_engine.py`.
-
-### 2. Install Python dependencies
-
-Open a Command Prompt and navigate to the `backend` folder:
+On Windows Command Prompt:
 
 ```cmd
-cd ai-code-assistant\backend
+copy backend\.env.example backend\.env
+```
+
+Set your API key:
+
+```env
+OPENROUTER_API_KEY=your_openrouter_api_key_here
+OPENROUTER_MODEL=qwen/qwen3.6-plus
+OPENROUTER_SITE_URL=http://127.0.0.1:5000
+OPENROUTER_APP_NAME=Ruby
+OPENROUTER_TIMEOUT_SECONDS=45
+OPENROUTER_GENERATE_MAX_TOKENS=1800
+OPENROUTER_EXPLAIN_MAX_TOKENS=1800
+OPENROUTER_CONCEPT_MAX_TOKENS=1400
+```
+
+The default model is `qwen/qwen3.6-plus`. You can replace it with any OpenRouter model ID.
+Lower the max token values if you want shorter, faster answers.
+
+---
+
+## Install Backend Dependencies
+
+```sh
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+On Windows Command Prompt:
+
+```cmd
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
 python -m pip install -r requirements.txt
 ```
 
 ---
 
-## Running the Application
+## Run Ruby
 
-### Step 1 – Start Ollama
+Start the backend:
 
-Ollama usually starts automatically after installation. If it is not running, start it manually:
-
-```cmd
-ollama serve
-```
-
-Leave this terminal open.
-
-### Step 2 – Start the Flask backend
-
-Open a **new** Command Prompt:
-
-```cmd
-cd ai-code-assistant\backend
+```sh
+cd backend
+source .venv/bin/activate
 python app.py
 ```
 
-You should see:
+The backend runs at:
 
-```
- * Running on http://127.0.0.1:5000
-```
-
-Leave this terminal open.
-
-### Step 3 – Open the frontend
-
-Open `ai-code-assistant\frontend\index.html` directly in your browser:
-
-```cmd
-start ai-code-assistant\frontend\index.html
+```text
+http://127.0.0.1:5000
 ```
 
-Or double-click `index.html` in File Explorer.
+Start the frontend:
 
-> **Note:** The frontend makes API calls to `http://127.0.0.1:5000`. Both the backend and the browser must be on the same machine.
-
----
-
-## Project Structure
-
+```sh
+cd frontend
+python -m http.server 5174
 ```
-ai-code-assistant/
-├── frontend/
-│   ├── index.html      # Main HTML page
-│   ├── style.css       # Styles (gradient, card, dark mode, responsive)
-│   └── script.js       # Vanilla JS (tabs, API calls, output rendering)
-├── backend/
-│   ├── app.py          # Flask server (POST /generate, POST /explain)
-│   ├── ai_engine.py    # Ollama integration and prompt building
-│   └── requirements.txt
-└── README.md
+
+Open:
+
+```text
+http://127.0.0.1:5174
 ```
 
 ---
@@ -119,51 +128,72 @@ ai-code-assistant/
 
 ### `POST /generate`
 
-**Request body:**
 ```json
 { "problem": "Write a function that reverses a string", "language": "python" }
 ```
 
-**Success response (200):**
-```json
-{ "output": "def reverse_string(s):\n    ..." }
-```
-
-**Error response (400):**
-```json
-{ "error": "The 'problem' field is required and must not be empty." }
-```
-
----
-
 ### `POST /explain`
 
-**Request body:**
 ```json
 { "code": "def reverse_string(s):\n    return s[::-1]", "language": "python" }
 ```
 
-**Success response (200):**
+### `POST /concept`
+
 ```json
-{ "output": "This function takes a string and returns it reversed..." }
+{ "topic": "TCP layer", "language": "general" }
 ```
 
-**Error response (400):**
+All successful responses return:
+
 ```json
-{ "error": "The 'code' field is required and must not be empty." }
+{ "output": "..." }
 ```
 
 ---
 
-## Changing the AI Model
+## Markdown Rendering
 
-Edit `backend/ai_engine.py` and update the `DEFAULT_MODEL` constant:
+Ruby renders AI output that looks like:
+
+````md
+📌 DEFINITION
+The TCP layer guarantees ordered and reliable delivery.
+
+1. **Handshake:** Devices agree on a connection.
+2. **Chunking:** Data is split into segments.
 
 ```python
-DEFAULT_MODEL = "codellama"   # or "mistral", "phi3", "llama3", etc.
+import socket
+tcp_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 ```
+````
 
-Make sure you have pulled the model first with `ollama pull <model-name>`.
+Supported output formatting:
+
+- Section headings, including icon-prefixed headings
+- Numbered and bullet lists
+- `**bold**`, `*italic*`, and inline `code`
+- Fenced code blocks with syntax highlighting
+
+---
+
+## Project Structure
+
+```text
+ai-code-assistant/
+├── frontend/
+│   ├── index.html
+│   ├── style.css
+│   └── script.js
+├── backend/
+│   ├── app.py
+│   ├── ai_engine.py
+│   ├── concepts.py
+│   ├── .env.example
+│   └── requirements.txt
+└── README.md
+```
 
 ---
 
@@ -171,16 +201,16 @@ Make sure you have pulled the model first with `ollama pull <model-name>`.
 
 | Problem | Solution |
 |---|---|
-| `Cannot reach Ollama` | Run `ollama serve` in a terminal |
-| `HTTP 503` from backend | Ollama is not running or the model is not pulled |
+| `OPENROUTER_API_KEY is not configured` | Add your key to `backend/.env` |
+| `HTTP 503` from backend | Check your internet connection and OpenRouter key |
+| `HTTP 502` from backend | Verify the OpenRouter model ID and account access |
 | Blank page / CORS error | Make sure the backend is running on port 5000 |
-| Slow responses | Large models take time; try a smaller model like `phi3` |
-| `ModuleNotFoundError` | Run `pip install -r requirements.txt` again |
+| Missing Python package | Run `python -m pip install -r requirements.txt` inside the backend venv |
 
 ---
 
-## Keyboard Shortcuts
+## Keyboard Shortcut
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl + Enter` | Submit the active form (Generate or Explain) |
+| `Ctrl + Enter` | Submit the active form |
