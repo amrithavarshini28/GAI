@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Code Assistant</title>
+  <link rel="stylesheet" href="style.css" />
+  <link
+    rel="stylesheet"
+    id="hljs-theme"
+    href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css"
+  />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+</head>
+<body>
+
+  <!-- ===== HEADER ===== -->
+  <header class="app-header">
+    <h1>AI Code Assistant</h1>
+    <label class="dark-mode-toggle" title="Toggle dark mode">
+      <input type="checkbox" id="darkModeToggle" aria-label="Toggle dark mode" />
+      <span class="toggle-track">
+        <span class="toggle-thumb"></span>
+      </span>
+      <span class="toggle-label">Dark Mode</span>
+    </label>
+  </header>
+
+  <!-- ===== MAIN CARD ===== -->
+  <main class="container">
+    <div class="card">
+
+      <!-- Tab navigation -->
+      <nav class="tabs" role="tablist" aria-label="Assistant modes">
+        <button class="tab-btn active" id="tab-generate" role="tab"
+          aria-selected="true" aria-controls="panel-generate">
+          💻 Generate Code
+        </button>
+        <button class="tab-btn" id="tab-explain" role="tab"
+          aria-selected="false" aria-controls="panel-explain">
+          🧠 Explain Code
+        </button>
+        <button class="tab-btn" id="tab-concept" role="tab"
+          aria-selected="false" aria-controls="panel-concept">
+          📚 Concept
+        </button>
+      </nav>
+
+      <!-- ===== GENERATE TAB ===== -->
+      <section id="panel-generate" class="tab-panel" role="tabpanel" aria-labelledby="tab-generate">
+
+        <div class="form-group">
+          <label for="generateProblem">Enter your problem statement</label>
+          <textarea id="generateProblem"
+            placeholder="e.g. Write a function that reverses a string"
+            rows="4" aria-required="true"></textarea>
+          <span class="field-error" id="generateProblemError" role="alert" aria-live="polite"></span>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group form-group--inline">
+            <label for="generateLanguage">Language</label>
+            <select id="generateLanguage" aria-required="true">
+              <option value="python">Python</option>
+              <option value="javascript">JavaScript</option>
+              <option value="java">Java</option>
+              <option value="html">HTML</option>
+              <option value="css">CSS</option>
+              <option value="sql">SQL</option>
+            </select>
+          </div>
+          <button class="btn btn--primary" id="generateBtn" type="button">
+            <span class="btn-text">Generate Code</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <!-- Generate Output (independent) -->
+        <section class="output-section" aria-label="Generated code output">
+          <div class="output-header">
+            <span class="output-title">Generated Code</span>
+            <div class="output-actions">
+              <button class="btn btn--icon" id="generateCopyBtn" title="Copy" aria-label="Copy generated code">
+                📋 Copy
+              </button>
+              <button class="btn btn--icon" id="generateDownloadBtn" title="Download" aria-label="Download generated code">
+                ⬇ Download
+              </button>
+            </div>
+          </div>
+          <div class="output-body" id="generateOutputBody">
+            <p class="output-placeholder">Generated code will appear here…</p>
+          </div>
+        </section>
+
+      </section>
+
+      <!-- ===== EXPLAIN TAB ===== -->
+      <section id="panel-explain" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-explain">
+
+        <div class="form-group">
+          <label for="explainCode">Paste your code</label>
+          <textarea id="explainCode" class="monospace"
+            placeholder="Paste the code you want explained here…"
+            rows="7" aria-required="true"></textarea>
+          <span class="field-error" id="explainCodeError" role="alert" aria-live="polite"></span>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group form-group--inline">
+            <label for="explainLanguage">Language</label>
+            <select id="explainLanguage" aria-required="true">
+              <option value="python">Python</option>
+              <option value="javascript">JavaScript</option>
+              <option value="java">Java</option>
+              <option value="html">HTML</option>
+              <option value="css">CSS</option>
+              <option value="sql">SQL</option>
+            </select>
+          </div>
+          <button class="btn btn--primary" id="explainBtn" type="button">
+            <span class="btn-text">Explain Code</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <!-- Explain Output (independent) -->
+        <section class="output-section" aria-label="Code explanation output">
+          <div class="output-header">
+            <span class="output-title">Explanation</span>
+            <div class="output-actions">
+              <button class="btn btn--icon" id="explainCopyBtn" title="Copy" aria-label="Copy explanation">
+                📋 Copy
+              </button>
+            </div>
+          </div>
+          <div class="output-body" id="explainOutputBody">
+            <p class="output-placeholder">Line-by-line explanation will appear here…</p>
+          </div>
+        </section>
+
+      </section>
+
+      <!-- ===== CONCEPT TAB ===== -->
+      <section id="panel-concept" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-concept">
+
+        <div class="form-group">
+          <label for="conceptTopic">Enter a programming concept or topic</label>
+          <textarea id="conceptTopic"
+            placeholder="e.g. What is a for loop? / Explain OOP / What is SQL JOIN / What is recursion?"
+            rows="3" aria-required="true"></textarea>
+          <span class="field-error" id="conceptTopicError" role="alert" aria-live="polite"></span>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group form-group--inline">
+            <label for="conceptLanguage">Related Language (optional)</label>
+            <select id="conceptLanguage">
+              <option value="general">General / Any</option>
+              <option value="python">Python</option>
+              <option value="javascript">JavaScript</option>
+              <option value="java">Java</option>
+              <option value="html">HTML</option>
+              <option value="css">CSS</option>
+              <option value="sql">SQL</option>
+            </select>
+          </div>
+          <button class="btn btn--primary" id="conceptBtn" type="button">
+            <span class="btn-text">Explain Concept</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <!-- Concept Output (independent) -->
+        <section class="output-section" aria-label="Concept explanation output">
+          <div class="output-header">
+            <span class="output-title">Concept Explanation</span>
+            <div class="output-actions">
+              <button class="btn btn--icon" id="conceptCopyBtn" title="Copy" aria-label="Copy concept explanation">
+                📋 Copy
+              </button>
+            </div>
+          </div>
+          <div class="output-body" id="conceptOutputBody">
+            <p class="output-placeholder">Concept explanation will appear here…</p>
+          </div>
+        </section>
+
+      </section>
+
+    </div><!-- /.card -->
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
